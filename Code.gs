@@ -4447,24 +4447,26 @@ function getMyAssetCountItems_(body) {
   const itemSh = getSS_().getSheetByName(SHEETS.ASSET_COUNT_ITEMS);
   const itemValues = itemSh.getDataRange().getValues();
   const itemIdx = indexMap_(itemValues.shift());
-  const imageMap = assetImageMap_();
+  const infoMap = assetInfoMap_();
   const items = itemValues
     .filter(r => String(r[itemIdx.RoundID]) === round.obj.RoundID)
     .filter(r => user.role === 'admin' || canManageDept_(user, r[itemIdx.Department]))
     .map(r => {
       const obj = rowToObj_(r, itemIdx);
-      obj.DisplayImage = imageMap[String(obj.AssetID)] || '';
+      const info = infoMap[String(obj.AssetID)] || {};
+      obj.DisplayImage = info.DisplayImage || '';
+      obj.Custodian = info.Custodian || '';
       return obj;
     });
 
   return { ok: true, data: { round: round.obj, items: items } };
 }
 
-// ภาพปัจจุบันของทรัพย์สิน (ดึงจาก Assets sheet สด ไม่ได้ snapshot ไว้ตอนเปิดรอบ) ใช้ให้คนตรวจนับเห็นรูปประกอบ
-// รหัส/ชื่อตอนตรวจของจริง — คืนเป็น map AssetID -> DisplayImage (ImageURLOverride || ImageURL)
-function assetImageMap_() {
+// ข้อมูลปัจจุบันของทรัพย์สิน (ดึงจาก Assets sheet สด ไม่ได้ snapshot ไว้ตอนเปิดรอบ) ใช้ให้คนตรวจนับเห็นรูปภาพ/
+// ผู้ดูแลประกอบรหัส/ชื่อตอนตรวจของจริง — คืนเป็น map AssetID -> { DisplayImage, Custodian }
+function assetInfoMap_() {
   const map = {};
-  getAssetsRaw_().forEach(a => { map[String(a.AssetID)] = a.DisplayImage || ''; });
+  getAssetsRaw_().forEach(a => { map[String(a.AssetID)] = { DisplayImage: a.DisplayImage || '', Custodian: a.Custodian || '' }; });
   return map;
 }
 
@@ -4542,8 +4544,8 @@ function adminGetAssetCountReport_(body) {
   }
 
   const allAssets = getAssetsRaw_();
-  const imageMap = {};
-  allAssets.forEach(a => { imageMap[String(a.AssetID)] = a.DisplayImage || ''; });
+  const assetMap = {};
+  allAssets.forEach(a => { assetMap[String(a.AssetID)] = a; });
 
   const itemSh = getSS_().getSheetByName(SHEETS.ASSET_COUNT_ITEMS);
   const itemValues = itemSh.getDataRange().getValues();
@@ -4559,7 +4561,8 @@ function adminGetAssetCountReport_(body) {
     if (status === 'พบ') byDept[dept].found++;
     else if (status === 'ไม่พบ') {
       byDept[dept].notFound++;
-      notFoundItems.push({ AssetID: r[itemIdx.AssetID], AssetName: r[itemIdx.AssetName], Department: dept, Note: r[itemIdx.Note] || '', CheckedBy: r[itemIdx.CheckedBy] || '', CheckedAt: r[itemIdx.CheckedAt] || '', DisplayImage: imageMap[String(r[itemIdx.AssetID])] || '' });
+      const assetInfo = assetMap[String(r[itemIdx.AssetID])] || {};
+      notFoundItems.push({ AssetID: r[itemIdx.AssetID], AssetName: r[itemIdx.AssetName], Department: dept, Note: r[itemIdx.Note] || '', CheckedBy: r[itemIdx.CheckedBy] || '', CheckedAt: r[itemIdx.CheckedAt] || '', DisplayImage: assetInfo.DisplayImage || '', Custodian: assetInfo.Custodian || '' });
     } else byDept[dept].unchecked++;
   });
 
