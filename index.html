@@ -4283,8 +4283,8 @@ function renderAssetCount(root){
     if(!round){ toast('ยังไม่มีรอบตรวจนับให้ export','err'); return; }
     const rows = filteredItems();
     if(!rows.length){ toast('ไม่มีข้อมูลให้ export','err'); return; }
-    const header = ['รหัส','ชื่อทรัพย์สิน'].concat(isAdmin ? ['หน่วยงาน'] : []).concat(['สถานะ','หมายเหตุ','ตรวจโดย','ตรวจเมื่อ']);
-    const dataRows = rows.map(a => [a.AssetID, a.AssetName].concat(isAdmin ? [a.Department] : []).concat([a.Status||'ยังไม่ตรวจ', a.Note||'', a.CheckedBy||'', a.CheckedAt ? fmtDate(a.CheckedAt) : '']));
+    const header = ['รหัส','ชื่อทรัพย์สิน'].concat(isAdmin ? ['หน่วยงาน'] : []).concat(['ผู้ดูแล','สถานะ','หมายเหตุ','ตรวจโดย','ตรวจเมื่อ']);
+    const dataRows = rows.map(a => [a.AssetID, a.AssetName].concat(isAdmin ? [a.Department] : []).concat([a.Custodian||'', a.Status||'ยังไม่ตรวจ', a.Note||'', a.CheckedBy||'', a.CheckedAt ? fmtDate(a.CheckedAt) : '']));
     exportExcel('ตรวจนับทรัพย์สิน_'+round.RunningNo.replace(/\//g,'-')+'.xlsx', [{ name:'รายการตรวจนับ', header, rows: dataRows }]);
   }
 
@@ -4295,8 +4295,8 @@ function renderAssetCount(root){
       const r = report.byDepartment[d];
       return [d, r.total, r.found, r.notFound, r.unchecked];
     });
-    const notFoundHeader = ['รหัส','ชื่อทรัพย์สิน','หน่วยงาน','หมายเหตุ','ตรวจโดย','ตรวจเมื่อ'];
-    const notFoundRows = report.notFoundItems.map(i=>[i.AssetID, i.AssetName, i.Department, i.Note||'', i.CheckedBy||'', i.CheckedAt ? fmtDate(i.CheckedAt) : '']);
+    const notFoundHeader = ['รหัส','ชื่อทรัพย์สิน','หน่วยงาน','ผู้ดูแล','หมายเหตุ','ตรวจโดย','ตรวจเมื่อ'];
+    const notFoundRows = report.notFoundItems.map(i=>[i.AssetID, i.AssetName, i.Department, i.Custodian||'', i.Note||'', i.CheckedBy||'', i.CheckedAt ? fmtDate(i.CheckedAt) : '']);
     const syncHeader = ['รหัส','ชื่อทรัพย์สิน','หน่วยงาน','สถานะ','รายละเอียด'];
     const syncRows = report.syncMismatches.map(i=>[i.AssetID, i.AssetName, i.Department, i.SyncFlag==='New'?'ใหม่ (ไม่มีในระบบ)':'ไม่ตรงกับบัญชี', i.SyncNote||'']);
     exportExcel('รายงานตรวจนับทรัพย์สิน_'+report.round.RunningNo.replace(/\//g,'-')+'.xlsx', [
@@ -4316,7 +4316,7 @@ function renderAssetCount(root){
     const roundClosed = round.Status !== 'Open';
     if(!rows.length){ host.innerHTML = '<div class="empty">ไม่พบทรัพย์สินที่ตรงกับตัวกรอง</div>'; updateBulkBar(); return; }
     const allSelected = rows.length>0 && rows.every(r=>selectedIds.has(r.AssetID));
-    let html = `<div style="overflow-x:auto;"><table><tr><th class="no-print">${roundClosed?'':`<input type="checkbox" id="countSelectAll" ${allSelected?'checked':''}>`}</th><th>รูป</th><th>รหัส</th><th>ชื่อทรัพย์สิน</th>${isAdmin?'<th>หน่วยงาน</th>':''}<th>สถานะ</th><th>หมายเหตุ</th><th>ตรวจโดย</th></tr>`;
+    let html = `<div style="overflow-x:auto;"><table><tr><th class="no-print">${roundClosed?'':`<input type="checkbox" id="countSelectAll" ${allSelected?'checked':''}>`}</th><th>รูป</th><th>รหัส</th><th>ชื่อทรัพย์สิน</th>${isAdmin?'<th>หน่วยงาน</th>':''}<th>ผู้ดูแล</th><th>สถานะ</th><th>หมายเหตุ</th><th>ตรวจโดย</th></tr>`;
     rows.forEach(a=>{
       html += `<tr>
         <td class="no-print">${roundClosed?'':`<input type="checkbox" class="countChk" data-id="${esc(a.AssetID)}" ${selectedIds.has(a.AssetID)?'checked':''}>`}</td>
@@ -4324,6 +4324,7 @@ function renderAssetCount(root){
         <td><b>${esc(a.AssetID)}</b></td>
         <td>${esc(a.AssetName)}</td>
         ${isAdmin?`<td>${esc(a.Department)}</td>`:''}
+        <td>${esc(a.Custodian||'-')}</td>
         <td>${STATUS_BADGE[a.Status]||esc(a.Status)}</td>
         <td>${esc(a.Note||'-')} ${roundClosed?'':`<button class="btn btn-secondary btn-sm no-print" data-noteid="${esc(a.AssetID)}" style="padding:2px 7px;font-size:11px;">✏️</button>`}</td>
         <td>${esc(a.CheckedBy||'-')}</td>
@@ -4421,8 +4422,8 @@ function renderAssetCount(root){
     const nfHost = document.getElementById('countNotFoundHost');
     if(!report.notFoundItems.length){ nfHost.innerHTML = '<div class="empty">ไม่มีรายการ</div>'; }
     else {
-      nfHost.innerHTML = `<div style="overflow-x:auto;"><table><tr><th>รูป</th><th>รหัส</th><th>ชื่อทรัพย์สิน</th><th>หน่วยงาน</th><th>หมายเหตุ</th><th>ตรวจโดย</th></tr>`+
-        report.notFoundItems.map(i=>`<tr><td><img class="thumb" src="${esc(i.DisplayImage||'')}" onerror="this.style.visibility='hidden'" onclick="openImageLightbox('${esc(i.DisplayImage||'')}')"></td><td><b>${esc(i.AssetID)}</b></td><td>${esc(i.AssetName)}</td><td>${esc(i.Department)}</td><td>${esc(i.Note||'-')}</td><td>${esc(i.CheckedBy||'-')}</td></tr>`).join('')+
+      nfHost.innerHTML = `<div style="overflow-x:auto;"><table><tr><th>รูป</th><th>รหัส</th><th>ชื่อทรัพย์สิน</th><th>หน่วยงาน</th><th>ผู้ดูแล</th><th>หมายเหตุ</th><th>ตรวจโดย</th></tr>`+
+        report.notFoundItems.map(i=>`<tr><td><img class="thumb" src="${esc(i.DisplayImage||'')}" onerror="this.style.visibility='hidden'" onclick="openImageLightbox('${esc(i.DisplayImage||'')}')"></td><td><b>${esc(i.AssetID)}</b></td><td>${esc(i.AssetName)}</td><td>${esc(i.Department)}</td><td>${esc(i.Custodian||'-')}</td><td>${esc(i.Note||'-')}</td><td>${esc(i.CheckedBy||'-')}</td></tr>`).join('')+
         '</table></div>';
     }
 
