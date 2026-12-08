@@ -846,6 +846,7 @@ function getAssetListBundle_(q) {
     r.AssetStatus = disposed[id] || 'Active';
     r.SaleChannel = lifecycleMeta.channelByAsset[id] || '';
     r.SaleConfirmedAt = lifecycleMeta.confirmedByAsset[id] ? 1 : '';
+    r.DisposedAt = lifecycleMeta.disposedAtByAsset[id] || '';
     r.PendingSale = !!lifecycleMeta.pendingSaleByAsset[id];
     r.PendingWriteOff = !!lifecycleMeta.pendingWriteOffByAsset[id];
     r.HasCurrentAuctionBid = biddedAssetIds.has(id);
@@ -1027,7 +1028,7 @@ function computeDisposalData_() {
   if (_disposalDataCache_) return _disposalDataCache_;
 
   const status = {};
-  const meta = { channelByAsset: {}, confirmedByAsset: {}, pendingSaleByAsset: {}, pendingWriteOffByAsset: {} };
+  const meta = { channelByAsset: {}, confirmedByAsset: {}, pendingSaleByAsset: {}, pendingWriteOffByAsset: {}, disposedAtByAsset: {} };
 
   const saleDocSh = getSS_().getSheetByName(SHEETS.SALES);
   const saleDocValues = saleDocSh.getDataRange().getValues();
@@ -1038,7 +1039,8 @@ function computeDisposalData_() {
     if (r[saleDocIdx.Status] === STATUS.APPROVED) {
       approvedSaleDocs[saleId] = {
         channel: saleDocIdx.Channel !== undefined ? String(r[saleDocIdx.Channel]) : '',
-        confirmedAt: saleDocIdx.SaleConfirmedAt !== undefined ? r[saleDocIdx.SaleConfirmedAt] : ''
+        confirmedAt: saleDocIdx.SaleConfirmedAt !== undefined ? r[saleDocIdx.SaleConfirmedAt] : '',
+        approvedAt: saleDocIdx.ApprovedAt !== undefined ? r[saleDocIdx.ApprovedAt] : ''
       };
     } else if (r[saleDocIdx.Status] === STATUS.PENDING) {
       pendingSaleDocs[saleId] = true;
@@ -1056,6 +1058,7 @@ function computeDisposalData_() {
       status[assetId] = 'Sold';
       meta.channelByAsset[assetId] = approvedSaleDocs[saleId].channel === 'ประมูล' ? 'ประมูล' : 'ขาย';
       if (approvedSaleDocs[saleId].confirmedAt) meta.confirmedByAsset[assetId] = true;
+      meta.disposedAtByAsset[assetId] = approvedSaleDocs[saleId].confirmedAt || approvedSaleDocs[saleId].approvedAt || '';
     } else if (pendingSaleDocs[saleId]) {
       meta.pendingSaleByAsset[assetId] = true;
     }
@@ -1067,7 +1070,7 @@ function computeDisposalData_() {
   const approvedWoDocs = {}, pendingWoDocs = {};
   woDocValues.forEach(r => {
     const woId = String(r[woDocIdx.WriteOffID]);
-    if (r[woDocIdx.Status] === STATUS.APPROVED) approvedWoDocs[woId] = true;
+    if (r[woDocIdx.Status] === STATUS.APPROVED) approvedWoDocs[woId] = { approvedAt: woDocIdx.ApprovedAt !== undefined ? r[woDocIdx.ApprovedAt] : '' };
     else if (r[woDocIdx.Status] === STATUS.PENDING) pendingWoDocs[woId] = true;
   });
   const woItemSh = getSS_().getSheetByName(SHEETS.WRITEOFF_ITEMS);
@@ -1083,8 +1086,10 @@ function computeDisposalData_() {
     // ผ่านใบขายออกปกติ (ไม่ใช่ประมูล จึงไม่มี AuctionSold ให้ override ที่ส่วนล่างช่วยแก้ให้) จะถูกลูปนี้เขียนทับกลับไป
     // เป็น WrittenOff เสมอโดยไม่สนลำดับเวลาจริงของเอกสารทั้งสองใบ (บั๊กที่พบจริง: OB-00-38-003 ขายไปแล้วแต่ Tag/
     // สถานะยังค้างเป็น "ตัดชำรุดแล้ว")
-    if (approvedWoDocs[woId] && status[assetId] !== 'Sold') status[assetId] = 'WrittenOff';
-    else if (pendingWoDocs[woId]) meta.pendingWriteOffByAsset[assetId] = true;
+    if (approvedWoDocs[woId] && status[assetId] !== 'Sold') {
+      status[assetId] = 'WrittenOff';
+      meta.disposedAtByAsset[assetId] = approvedWoDocs[woId].approvedAt || '';
+    } else if (pendingWoDocs[woId]) meta.pendingWriteOffByAsset[assetId] = true;
   });
 
   // "ขายแล้ว" ต้องทับสถานะอื่นเสมอ ไม่ว่าจะขายผ่านช่องทางไหน — ทรัพย์สินที่ตัดชำรุดไปแล้ว (WrittenOff) แล้วภายหลัง
@@ -1114,6 +1119,7 @@ function computeDisposalData_() {
       if (String(r[assetsIdx.AuctionSold]).toLowerCase() === 'true') {
         status[assetId] = 'Sold';
         meta.channelByAsset[assetId] = 'ประมูล';
+        if (assetsIdx.AuctionSoldAt !== undefined && r[assetsIdx.AuctionSoldAt]) meta.disposedAtByAsset[assetId] = r[assetsIdx.AuctionSoldAt];
       }
     });
   }

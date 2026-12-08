@@ -1270,8 +1270,9 @@ function renderAssetList(root){
     // ไลบรารี xlsx ฝั่ง client ที่ใช้ export (ฟรี/community edition) ไม่รองรับการฝังรูปภาพลงในไฟล์ .xlsx
     // ได้ — ใส่ "ลิงก์ QR" เป็นข้อความ (ลิงก์เดียวกับที่เข้ารหัสอยู่ใน QR code จริง) แทน เปิดจากมือถือ/
     // คลิกจากในชีตก็ไปหน้าเดียวกับสแกน QR เป๊ะ ถ้าต้องการรูป QR จริงต้องพิมพ์ป้ายจากหน้า "ป้าย QR" แทน
-    const header = ['รหัส','ชื่อทรัพย์สิน','หน่วยงาน','ฝ่าย','กลุ่มงาน','ผู้ดูแล','สถานที่','ราคาซื้อ','มูลค่าตามบัญชี','ราคาซาก','สถานะ','แท็กสถานะ','สถานะการจัดการ (คิวรอ)','ลิงก์รูปภาพ','ลิงก์ QR (สแกนดูข้อมูล)'];
-    const dataRows = rows.map(a => [a.AssetID, a.AssetName, a.Department, a.Division||'', a.WorkGroup||'', a.Custodian||'', a.Location||'', Number(a.PurchasePrice)||0, Number(a.BookValue)||0, Number(a.ScrapPrice)||0, LIFECYCLE_BUCKET_LABELS[assetLifecycleBucket(a, queuedPurposeOf(a))]||'ใช้งานอยู่', a.Tag||'ใช้งาน', queueStatusOf(a), a.DisplayImage||'', assetViewUrl(a.AssetID)]);
+    const disposedAtOf = a => (a.AssetStatus==='Sold'||a.AssetStatus==='WrittenOff') ? (a.DisposedAt ? fmtDate(a.DisposedAt) : '') : '';
+    const header = ['รหัส','ชื่อทรัพย์สิน','หน่วยงาน','ฝ่าย','กลุ่มงาน','ผู้ดูแล','สถานที่','ราคาซื้อ','มูลค่าตามบัญชี','ราคาซาก','สถานะ','วันที่ขาย/ตัดชำรุด','แท็กสถานะ','สถานะการจัดการ (คิวรอ)','ลิงก์รูปภาพ','ลิงก์ QR (สแกนดูข้อมูล)'];
+    const dataRows = rows.map(a => [a.AssetID, a.AssetName, a.Department, a.Division||'', a.WorkGroup||'', a.Custodian||'', a.Location||'', Number(a.PurchasePrice)||0, Number(a.BookValue)||0, Number(a.ScrapPrice)||0, LIFECYCLE_BUCKET_LABELS[assetLifecycleBucket(a, queuedPurposeOf(a))]||'ใช้งานอยู่', disposedAtOf(a), a.Tag||'ใช้งาน', queueStatusOf(a), a.DisplayImage||'', assetViewUrl(a.AssetID)]);
     exportExcel('รายการทรัพย์สิน.xlsx', [{ name:'รายการทรัพย์สิน', header, rows: dataRows }]);
   }
 
@@ -1279,11 +1280,12 @@ function renderAssetList(root){
     const rows = filteredRows();
     const queuePurposeLabel = { transfer:'รอโอนย้าย', sale:'รอขาย', writeoff:'รอตัดชำรุด' };
     const queueStatusOf = a => (STATE.assetQueuedPurposes[a.AssetID]||[]).map(p=>queuePurposeLabel[p]||p).join('/') || '-';
-    const headers = ['รูป','รหัส','ชื่อทรัพย์สิน','หน่วยงาน','ฝ่าย','กลุ่มงาน','ผู้ดูแล','สถานที่','ราคาซื้อ','มูลค่าตามบัญชี','ราคาซาก','สถานะ','แท็กสถานะ','สถานะการจัดการ (คิวรอ)'];
+    const disposedAtOf = a => (a.AssetStatus==='Sold'||a.AssetStatus==='WrittenOff') ? (a.DisposedAt ? fmtDate(a.DisposedAt) : '-') : '-';
+    const headers = ['รูป','รหัส','ชื่อทรัพย์สิน','หน่วยงาน','ฝ่าย','กลุ่มงาน','ผู้ดูแล','สถานที่','ราคาซื้อ','มูลค่าตามบัญชี','ราคาซาก','สถานะ','วันที่ขาย/ตัดชำรุด','แท็กสถานะ','สถานะการจัดการ (คิวรอ)'];
     const pdfRows = rows.map(a => [
       a.DisplayImage||'', a.AssetID, a.AssetName, a.Department, a.Division||'-', a.WorkGroup||'-', a.Custodian||'-', a.Location||'-',
       fmtMoney(a.PurchasePrice), fmtMoney(a.BookValue), fmtMoney(a.ScrapPrice),
-      LIFECYCLE_BUCKET_LABELS[assetLifecycleBucket(a, queuedPurposeOf(a))]||'ใช้งานอยู่', a.Tag||'ใช้งาน', queueStatusOf(a)
+      LIFECYCLE_BUCKET_LABELS[assetLifecycleBucket(a, queuedPurposeOf(a))]||'ใช้งานอยู่', disposedAtOf(a), a.Tag||'ใช้งาน', queueStatusOf(a)
     ]);
     exportPdfGeneric({ title:'รายการทรัพย์สิน', headers, rows: pdfRows, imageCol:0, landscape:true, btn: e.currentTarget });
   }
@@ -1374,7 +1376,7 @@ function renderAssetList(root){
       + (manageMode ? `<th class="no-print" style="width:3%;"><input type="checkbox" id="alSelectAll" ${allSelected?'checked':''}></th>` : '')
       + `<th style="width:6%;">รูป</th><th class="no-print" style="width:4%;">QR</th><th style="width:9%;">รหัส</th><th style="width:${manageMode?'11':'14'}%;">ชื่อทรัพย์สิน</th>`
       + '<th style="width:8%;">หน่วยงาน</th><th style="width:7%;">ฝ่าย</th><th style="width:7%;">กลุ่มงาน</th><th style="width:8%;">ผู้ดูแล</th><th style="width:8%;">สถานที่</th>'
-      + '<th style="width:8%;">ราคาซื้อ</th><th style="width:8%;">มูลค่าตามบัญชี</th><th style="width:6%;">สถานะ</th><th style="width:8%;">แท็กสถานะ</th>'
+      + '<th style="width:8%;">ราคาซื้อ</th><th style="width:8%;">มูลค่าตามบัญชี</th><th style="width:6%;">สถานะ</th><th style="width:8%;">วันที่ขาย/ตัดชำรุด</th><th style="width:8%;">แท็กสถานะ</th>'
       + (manageMode ? '<th class="no-print" style="width:10%;">จัดการ</th><th class="no-print" style="width:5%;">ลบ</th>' : '')
       + '</tr>';
     rows.forEach(a=>{
@@ -1394,6 +1396,7 @@ function renderAssetList(root){
         <td class="money">${fmtMoney(a.PurchasePrice)}</td>
         <td class="money">${fmtMoneyOrHidden(a.BookValue)}</td>
         <td>${assetStatusBadge(assetLifecycleBucket(a, queuedPurposeOf(a)))}</td>
+        <td>${(a.AssetStatus==='Sold'||a.AssetStatus==='WrittenOff') ? (a.DisposedAt ? fmtDate(a.DisposedAt) : '-') : '-'}</td>
         ${(manageMode && isAdmin)
           ? `<td class="no-print"><select class="alTagSelect" data-id="${esc(a.AssetID)}" style="width:100%;">${ASSET_TAGS.map(t=>`<option value="${esc(t)}" ${curTag===t?'selected':''}>${esc(t)}</option>`).join('')}</select></td>`
           : `<td>${esc(curTag)}</td>`}
